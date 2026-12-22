@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f6f4ef" />
+    <title>Dynamic Harness Lab</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <a class="brand" href="#top" aria-label="Dynamic Harness Lab home"><span class="brand-mark">H</span><span>FIELDNOTES <i>/</i> LAB 001</span></a>
+        <div class="topbar-right"><span class="top-note"><span class="live-dot"></span> LOCAL AGENT WORKBENCH</span><span class="topbar-edition">SANDBOX / 01</span></div>
+      </header>
+
+      <section class="hero" id="top">
+        <div class="eyebrow"><span>AGENT SYSTEMS</span><span class="eyebrow-line"></span><span>LIVE HARNESS PLAYGROUND</span></div>
+        <h1>Change the harness.<br /><em>Change what happens next.</em></h1>
+        <p class="hero-copy">Run a real model through a sandbox agent loop. Adjust runtime controls while it works and watch its next tool call respond.</p>
+      </section>
+
+      <section class="workspace" aria-label="Live agent harness workbench">
+        <section class="setup-panel panel" aria-labelledby="setup-heading">
+          <div class="panel-heading"><div><span class="section-index">01 / SETUP</span><h2 id="setup-heading">Set up a run</h2></div><span class="panel-step">01</span></div>
+          <p class="panel-intro">Give the agent a task, then choose the conditions it will work under.</p>
+          <label class="task-label" for="task-input"><span class="micro-label">YOUR TASK</span><textarea id="task-input" rows="4">Find and book the best flight to Seattle for the design review. Keep it under $1,000.</textarea></label>
+          <div class="setup-divider"><span>RUNTIME CONDITIONS</span><span>Applied to the active run</span></div>
+          <label class="control-block" for="spend-cap"><span class="control-title">Purchase limit <strong id="cap-value">$1,000</strong></span><input id="spend-cap" type="range" min="300" max="1200" step="50" value="1000" /><span class="range-labels"><span>$300</span><span>$1,200</span></span></label>
+          <div class="control-block"><span class="control-title">External actions</span><div class="segmented" role="group" aria-label="External action policy"><button class="segment active" data-permission="open" aria-pressed="true">Open</button><button class="segment" data-permission="approval" aria-pressed="false">Ask first</button></div><span class="control-hint">Ask first pauses before a sandbox booking.</span></div>
+          <div class="control-block toggle-row"><span><span class="control-title">Verify after action</span><span class="control-hint">Check booking state before finishing.</span></span><button class="switch" id="verify-toggle" role="switch" aria-checked="true" aria-label="Verify after action"><span></span></button></div>
+          <div class="context-control"><label class="control-title" for="live-context">Live context update</label><textarea id="live-context" rows="3" placeholder="Add information while the agent is running…"></textarea><span class="control-hint">Applied to its next model call.</span></div>
+          <div class="setup-actions"><button class="apply-button" id="apply-update"><span>↻</span> Apply runtime update</button><p class="apply-caption" id="apply-caption">Changes are drafts until applied.</p><button id="run-button" class="run-button" disabled>Start agent <span>→</span></button></div>
+        </section>
+
+        <section class="run-panel panel" aria-labelledby="monitor-heading">
+          <div class="run-topline"><div><span class="section-index">02 / MONITOR</span><h2 id="monitor-heading">Agent session</h2></div><span class="run-id" id="model-name">CHECKING MODEL…</span></div>
+          <div class="connection-strip" id="connection-strip"><span class="connection-dot"></span><span id="connection-label">Checking local model connection…</span><a href="README.md" target="_blank">Setup ↗</a></div>
+          <div class="run-state"><div><span class="micro-label">EXECUTION TRACE</span><span id="run-status" class="status-pill"><i></i> READY</span></div><span class="trace-count" id="trace-count">AWAITING RUN</span></div>
+          <div id="trace" class="trace" aria-live="polite"><div class="trace-empty"><span class="empty-symbol">◌</span><span>Start a run to see real model and tool events.</span></div></div>
+          <div class="runtime-change hidden" id="runtime-change"><span class="change-icon">↻</span><div><b>Runtime update applied</b><span>The next model or tool decision sees the new setup.</span></div><span class="change-time">LIVE</span></div>
+          <div class="approval-row hidden" id="approval-row"><span>A booking is waiting for your approval.</span><div><button id="deny-button" class="deny-button">Deny</button><button id="approve-button">Approve sandbox booking</button></div></div>
+          <div class="run-footer"><span><i class="tiny-dot"></i> LOCAL TOOL SANDBOX · NO REAL BOOKINGS</span><button id="reset-button">Reset session ↺</button></div>
+        </section>
+      </section>
+
+      <section class="insight-panel" aria-label="Harness concepts">
+        <div class="insight-heading"><span class="section-index">A QUICK FIELD GUIDE</span><p>What to notice as the run unfolds</p></div>
+        <div class="insight-card concept-card"><span class="section-index">THE IDEA</span><div class="orbit"><span class="orbit-core">MODEL</span><i class="orbit-dot dot-a"></i><i class="orbit-dot dot-b"></i><i class="orbit-dot dot-c"></i></div><div class="concept-copy"><h2>The harness is the environment.</h2><p>It governs what the agent sees, what it can do, and how the system responds to its actions.</p><div class="concept-tags"><span>TOOLS</span><span>POLICY</span><span>CONTEXT</span><span>CHECKS</span></div></div></div>
+        <div class="insight-card takeaway-card"><span class="section-index">LOOK FOR THIS</span><p id="takeaway">The model stays the same. Runtime conditions shape the path it takes.</p><div class="takeaway-rule"></div><span class="takeaway-foot">BEHAVIOR = MODEL × RUNTIME</span></div>
+        <a class="source-link" href="https://cloud.google.com/discover/agent-harness" target="_blank" rel="noreferrer">What is an agent harness? <span>↗</span></a>
+      </section>
+      <footer class="page-footer"><span>FIELDNOTES / AGENT SYSTEMS</span><span>Models use sandbox tools provided by this app.</span><span>01 — 01</span></footer>
+    </main>
+    <script src="app.js"></script>
+  </body>
+</html>
