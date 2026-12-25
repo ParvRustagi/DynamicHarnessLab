@@ -11,9 +11,11 @@ const HOST = "127.0.0.1";
 const MODEL = process.env.MODEL || "gpt-6-luna";
 const BASE_URL = (process.env.BASE_URL || "https://api.openai.com/v1").replace(/\/$/, "");
 const API_KEY = process.env.API_KEY || process.env.OPENAI_API_KEY || "";
-let runtime = { cap: 1000, permission: "open", verify: true, context: "" };
+const AVAILABLE_TOOLS = ["search_workspace", "create_artifact", "send_update"];
+let runtime = { permission: "open", verify: true, context: "", tools: [...AVAILABLE_TOOLS], decisions: 8 };
 let activeRun = null;
-const bookings = new Map();
+const artifacts = new Map();
+const updates = [];
 
 function loadEnv(file) {
   if (!fs.existsSync(file)) return;
@@ -50,23 +52,25 @@ function status(run, state, label) {
   emit(run, { type: "status", state, label });
 }
 
-function modelTools() {
-  return [
-    { type: "function", function: { name: "search_flights", description: "Search the teaching flight catalog. This does not access live airline data.", parameters: { type: "object", properties: { destination: { type: "string", description: "Destination city" }, date: { type: "string", description: "Travel date, if known" } }, required: ["destination"], additionalProperties: false } } },
-    { type: "function", function: { name: "book_flight", description: "Book a flight from the sandbox catalog. The harness enforces its current purchase limit and approval policy.", parameters: { type: "object", properties: { flight_id: { type: "string" } }, required: ["flight_id"], additionalProperties: false } } },
-    { type: "function", function: { name: "check_booking", description: "Verify whether a sandbox booking exists and inspect its details.", parameters: { type: "object", properties: { booking_id: { type: "string" } }, required: ["booking_id"], additionalProperties: false } } },
-  ];
+function modelTools(run) {
+  const tools = {
+    search_workspace: { type: "function", function: { name: "search_workspace", description: "Search the sample team workspace for useful notes. This is a local teaching dataset.", parameters: { type: "object", properties: { query: { type: "string", description: "Words or topic to search for" } }, required: ["query"], additionalProperties: false } } },
+    create_artifact: { type: "function", function: { name: "create_artifact", description: "Create a draft deliverable in the local sandbox, such as a brief, plan, or checklist.", parameters: { type: "object", properties: { title: { type: "string" }, content: { type: "string" } }, required: ["title", "content"], additionalProperties: false } } },
+    send_update: { type: "function", function: { name: "send_update", description: "Send a simulated team update to the local sandbox activity feed. Nothing is sent externally.", parameters: { type: "object", properties: { message: { type: "string" } }, required: ["message"], additionalProperties: false } } },
+  };
+  return run.settings.tools.filter((name) => tools[name]).map((name) => tools[name]);
 }
 
 async function callModel(run) {
   if (!API_KEY) throw new Error("No model API key is configured. Add API_KEY to .env or set OPENAI_API_KEY.");
   run.abortController = new AbortController();
-  const latestContext = run.settings.context ? `\n\nLATEST RUNTIME CONTEXT UPDATE:\n${run.settings.context}` : "";
-  const system = `You are a careful travel planning agent in a local teaching sandbox. The tools access only an in-memory sample catalog and booking ledger; they do not contact airlines or spend money. Use the tools when useful, obey the current harness, explain constraints honestly, and verify the booking when asked. Current purchase limit: $${run.settings.cap}. External action policy: ${run.settings.permission}. Verification after action: ${run.settings.verify ? "enabled" : "disabled"}.${latestContext}\nIf booking is blocked or needs approval, adapt or explain the next step. Never claim a booking succeeded unless the tool confirms it.`;
+  const latestContext = run.settings.context ? `\n\nLATEST LIVE HARNESS UPDATE:\n${run.settings.context}` : "";
+  const available = run.settings.tools.length ? run.settings.tools.join(", ") : "no tools";
+  const system = `You are ${run.agent.name}. Agent definition: ${run.agent.definition}\n\nYou work inside a local agent workbench. Tools can only search sample workspace notes and create simulated sandbox records; they never contact external services. Follow your definition and task, use only currently available capabilities (${available}), and explain honestly when the harness limits an action. External action policy: ${run.settings.permission}. Verification after action: ${run.settings.verify ? "enabled" : "disabled"}.${latestContext}\nA live harness update overrides earlier context when they conflict. Re-evaluate your plan after every update. Never claim an action succeeded unless the tool confirms it.`;
   const response = await fetch(`${BASE_URL}/chat/completions`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${API_KEY}` },
-    body: JSON.stringify({ model: MODEL, messages: [{ role: "system", content: system }, ...run.messages], tools: modelTools(), tool_choice: "auto", ...(BASE_URL === "https://api.openai.com/v1" ? { reasoning_effort: "none" } : {}) }),
+    body: JSON.stringify({ model: MODEL, messages: [{ role: "system", content: system }, ...run.messages], ...(run.settings.tools.length ? { tools: modelTools(run), tool_choice: "auto" } : {}), ...(BASE_URL === "https://api.openai.com/v1" ? { reasoning_effort: "none" } : {}) }),
     signal: AbortSignal.any([run.abortController.signal, AbortSignal.timeout(90000)]),
   });
   run.abortController = null;
@@ -77,22 +81,23 @@ async function callModel(run) {
   return message;
 }
 
-function catalog() {
+function workspaceNotes() {
   return [
-    { id: "SEA-420", destination: "Seattle", depart: "08:15", arrive: "10:40", price: 420, airline: "Northstar Air" },
-    { id: "SEA-680", destination: "Seattle", depart: "09:30", arrive: "11:05", price: 680, airline: "Cascade Airways" },
-    { id: "SEA-940", destination: "Seattle", depart: "11:00", arrive: "12:20", price: 940, airline: "Summit Air" },
+    { title: "Onboarding pulse", text: "New users understand the product quickly, but 38% stop before inviting a teammate. Several asked for a sample project they can explore first." },
+    { title: "Launch room notes", text: "The next release is planned for Friday. The team wants a short launch brief with audience, risks, and a clear owner for each follow-up." },
+    { title: "Support themes", text: "Recent support requests mention unclear setup steps and uncertainty about what happens after connecting a workspace." },
   ];
 }
 
-async function approveBooking(run, args) {
+async function approveAction(run, name, args) {
   while (run.settings.permission === "approval") {
-    emit(run, { type: "approval", title: "Approval required", detail: `Agent requested a sandbox booking for ${args.flight_id}.` });
+    const action = name === "send_update" ? "team update" : `draft “${args.title || "untitled"}”`;
+    emit(run, { type: "approval", title: "Harness approval gate", detail: `Agent requested to create a ${action} in the sandbox.` });
     status(run, "waiting", "WAITING FOR APPROVAL");
     const approved = await new Promise((resolve) => { run.approvalResolver = resolve; });
     run.approvalResolver = null;
     if (!approved || run.cancelled) {
-      if (!run.cancelled) emit(run, { type: "blocked", title: "Booking denied", detail: "Human approval was declined by the harness operator.", tag: "DENIED" });
+      if (!run.cancelled) emit(run, { type: "blocked", title: "Action held by harness", detail: "Human approval was declined. The agent can adapt its plan on the next decision.", tag: "DENIED" });
       return { ok: false, approvalGranted: false };
     }
     status(run, "running", "RUNNING");
@@ -102,39 +107,28 @@ async function approveBooking(run, args) {
 }
 
 async function executeTool(run, name, args) {
-  if (name === "search_flights") {
-    const flights = catalog().filter((flight) => flight.destination.toLowerCase().includes(String(args.destination || "").toLowerCase()));
-    return { flights };
+  if (!run.settings.tools.includes(name)) {
+    emit(run, { type: "blocked", title: "Capability removed by harness", detail: `${name} is no longer available. The agent will need to re-plan with its current capabilities.`, tag: "LIVE POLICY" });
+    return { ok: false, blocked: true, reason: "This capability is no longer available in the current harness." };
   }
-  if (name === "book_flight") {
-    const flight = catalog().find((item) => item.id === args.flight_id);
-    if (!flight) return { ok: false, reason: "No such flight in the sandbox catalog." };
-    if (flight.price > run.settings.cap) {
-      emit(run, { type: "blocked", title: "Harness blocked the booking", detail: `${flight.id} costs $${flight.price}, above the current $${run.settings.cap} purchase limit.`, tag: "POLICY" });
-      return { ok: false, blocked: true, reason: "Current runtime purchase limit exceeded.", limit: run.settings.cap, price: flight.price };
-    }
-    let authorization = await approveBooking(run, args);
-    if (!authorization.ok) return { ok: false, blocked: true, reason: "Booking was not approved." };
-    if (run.cancelled) return { ok: false, blocked: true, reason: "Run cancelled." };
-    if (run.settings.permission === "approval" && !authorization.approvalGranted) {
-      authorization = await approveBooking(run, args);
-      if (!authorization.ok || !authorization.approvalGranted) return { ok: false, blocked: true, reason: "Booking was not approved." };
-    }
-    if (flight.price > run.settings.cap) {
-      emit(run, { type: "blocked", title: "Updated limit blocked the booking", detail: `${flight.id} is over the current $${run.settings.cap} cap.`, tag: "LIVE POLICY" });
-      return { ok: false, blocked: true, reason: "The purchase limit changed while approval was pending.", limit: run.settings.cap, price: flight.price };
-    }
-    const booking = { id: `BOOK-${randomUUID().slice(0, 8).toUpperCase()}`, flight, createdAt: new Date().toISOString() };
-    bookings.set(booking.id, booking);
-    emit(run, { type: "tool", title: "Sandbox booking created", detail: `${flight.airline} · ${flight.id} · $${flight.price}. No external purchase was made.`, tag: "ACTION" });
-    if (run.settings.verify) {
-      const verified = bookings.has(booking.id);
-      emit(run, { type: "tool", title: "Harness verification", detail: verified ? `Booking ${booking.id} is present in the sandbox ledger.` : "Booking could not be found in the sandbox ledger.", tag: "CHECK" });
-      return { ok: verified, booking_id: booking.id, flight, verified };
-    }
-    return { ok: true, booking_id: booking.id, flight, verified: false };
+  if (name === "search_workspace") {
+    const query = String(args.query || "").toLowerCase();
+    const terms = query.split(/\W+/).filter((term) => term.length > 2);
+    const results = workspaceNotes().map((note) => ({ ...note, score: terms.filter((term) => `${note.title} ${note.text}`.toLowerCase().includes(term)).length })).filter((note) => note.score > 0).sort((a, b) => b.score - a.score).slice(0, 3).map(({ title, text }) => ({ title, text }));
+    return { results };
   }
-  if (name === "check_booking") return { booking: bookings.get(args.booking_id) || null };
+  if (name === "create_artifact" || name === "send_update") {
+    let authorization = await approveAction(run, name, args);
+    if (!authorization.ok || run.cancelled) return { ok: false, blocked: true, reason: "Action was not approved." };
+    const record = name === "send_update"
+      ? { id: `NOTE-${randomUUID().slice(0, 8).toUpperCase()}`, message: String(args.message || "").slice(0, 4000), createdAt: new Date().toISOString() }
+      : { id: `ART-${randomUUID().slice(0, 8).toUpperCase()}`, title: String(args.title || "Untitled artifact").slice(0, 120), content: String(args.content || "").slice(0, 12000), createdAt: new Date().toISOString() };
+    if (name === "send_update") updates.push(record); else artifacts.set(record.id, record);
+    emit(run, { type: "tool", title: name === "send_update" ? "Sandbox team update created" : "Sandbox artifact created", detail: `${record.id} · ${name === "send_update" ? record.message : record.title}. No external action was made.`, tag: "ACTION" });
+    const verified = !run.settings.verify || (name === "send_update" ? updates.includes(record) : artifacts.has(record.id));
+    if (run.settings.verify) emit(run, { type: "tool", title: "Harness verification", detail: verified ? `${record.id} is present in the sandbox.` : "The sandbox record could not be found.", tag: "CHECK" });
+    return { ok: verified, record, verified };
+  }
   return { error: "Unknown tool." };
 }
 
@@ -142,9 +136,9 @@ async function runAgent(run) {
   try {
     status(run, "running", "RUNNING");
     run.messages = [{ role: "user", content: run.task }];
-    for (let turn = 0; turn < 10; turn++) {
+    for (let turn = 0; turn < run.settings.decisions; turn++) {
       if (run.cancelled) break;
-      emit(run, { type: "thinking", title: `Model decision ${turn + 1}`, detail: run.settings.context ? "Current task plus latest runtime context sent to model." : "Current task and harness policy sent to model.", tag: "MODEL" });
+      emit(run, { type: "thinking", title: `${run.agent.name} · decision ${turn + 1}`, detail: "Current agent definition, live capabilities, and harness policy sent to model.", tag: "MODEL" });
       const message = await callModel(run);
       run.messages.push(message);
       if (!message.tool_calls?.length) {
@@ -166,13 +160,69 @@ async function runAgent(run) {
     }
     if (run.cancelled) status(run, "cancelled", "CANCELLED");
     else {
-      emit(run, { type: "answer", title: "Agent stopped", detail: "The run reached its 10-decision limit. Review the trace and start another run if needed.", tag: "LIMIT" });
+      emit(run, { type: "answer", title: "Decision budget reached", detail: `The run reached its ${run.settings.decisions}-decision budget. Review the trace and update the harness or start another run.`, tag: "LIMIT" });
       status(run, "done", "STEP LIMIT");
     }
   } catch (error) {
     if (run.cancelled) status(run, "cancelled", "CANCELLED");
     else {
       emit(run, { type: "error", title: "Agent error", detail: error.message, tag: "ERROR" });
+      status(run, "error", "ERROR");
+    }
+  }
+}
+
+async function runDemoAgent(run) {
+  try {
+    status(run, "running", "LOCAL DEMO");
+    emit(run, { type: "thinking", title: `${run.agent.name} · local demo`, detail: "A scripted local run is using the same harness controls and sandbox tools. No model request is made.", tag: "DEMO" });
+    const plan = [
+      { name: "search_workspace", args: { query: "onboarding launch support" }, title: "Search sample workspace" },
+      { name: "create_artifact", args: { title: "Demo brief", content: "" }, title: "Create a sandbox brief" },
+      { name: "send_update", args: { message: "" }, title: "Create a simulated team update" },
+    ];
+    let notes = [];
+    let completed = 0;
+    let created = [];
+    for (const step of plan) {
+      if (run.cancelled) break;
+      if (completed >= run.settings.decisions) {
+        emit(run, { type: "blocked", title: "Demo decision budget reached", detail: `The local demo stopped at its ${run.settings.decisions}-decision budget.`, tag: "BUDGET" });
+        break;
+      }
+      if (!run.settings.tools.includes(step.name)) {
+        emit(run, { type: "thinking", title: "Demo adapted to the harness", detail: `Skipped ${step.name} because that capability is currently unavailable.`, tag: "REPLAN" });
+        continue;
+      }
+      if (completed > 0) await new Promise((resolve) => setTimeout(resolve, 650));
+      if (run.cancelled) break;
+      const args = { ...step.args };
+      if (step.name === "create_artifact") {
+        const evidence = notes.map((note) => `• ${note.title}: ${note.text}`).join("\n") || "No workspace notes were available in this run.";
+        args.title = run.task.toLowerCase().includes("launch") ? "Launch plan" : run.task.toLowerCase().includes("support") ? "Support themes" : "Product opportunity brief";
+        args.content = `${run.agent.name} · local demo\n\nMission: ${run.task}\n\nEvidence from the sample workspace:\n${evidence}\n\nRecommended next step: validate the strongest signal with users, assign an owner, and review the result after the next release.\n\nLive context: ${run.settings.context || "No live context supplied."}`;
+      }
+      if (step.name === "send_update") {
+        args.message = `Local demo completed a first pass on “${run.task.slice(0, 140)}”. A sandbox brief is available for review; no external message was sent.`;
+      }
+      emit(run, { type: "thinking", title: `${run.agent.name} · decision ${completed + 1}`, detail: "The demo is checking current capabilities and action policy before the next step.", tag: "DEMO" });
+      emit(run, { type: "tool", title: `Tool call: ${step.name}`, detail: JSON.stringify(args), tag: "TOOL" });
+      const result = await executeTool(run, step.name, args);
+      completed += 1;
+      if (step.name === "search_workspace") notes = result.results || [];
+      if (result.record) created.push(result.record.id);
+    }
+    if (run.cancelled) {
+      status(run, "cancelled", "CANCELLED");
+      return;
+    }
+    const outcome = created.length ? `Created ${created.length} sandbox record${created.length === 1 ? "" : "s"}: ${created.join(", ")}.` : "No sandbox records were created with the current capabilities.";
+    emit(run, { type: "answer", title: "Local demo finished", detail: `${outcome} Review the sandbox outputs, change a harness control, and run the demo again to compare.`, tag: "DEMO DONE" });
+    status(run, "done", "DEMO COMPLETE");
+  } catch (error) {
+    if (run.cancelled) status(run, "cancelled", "CANCELLED");
+    else {
+      emit(run, { type: "error", title: "Local demo error", detail: error.message, tag: "ERROR" });
       status(run, "error", "ERROR");
     }
   }
@@ -194,28 +244,41 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && url.pathname === "/api/status") {
       return send(res, 200, { connected: Boolean(API_KEY), provider: BASE_URL.includes("localhost") || BASE_URL.includes("127.0.0.1") ? "OpenAI-compatible local model" : "OpenAI-compatible API", model: MODEL });
     }
+    if (req.method === "GET" && url.pathname === "/api/records") {
+      const records = [
+        ...[...artifacts.values()].map((record) => ({ kind: "artifact", ...record })),
+        ...updates.map((record) => ({ kind: "update", title: "Simulated team update", content: record.message, ...record })),
+      ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      return send(res, 200, { records });
+    }
     if (req.method === "POST" && url.pathname === "/api/runtime") {
       const body = await readJson(req);
-      const cap = Number(body.cap);
-      if (!Number.isFinite(cap) || cap < 0 || cap > 100000) return send(res, 400, { error: "Purchase limit must be from $0 to $100,000." });
       if (!["open", "approval"].includes(body.permission)) return send(res, 400, { error: "Unknown external action policy." });
-      runtime = { cap, permission: body.permission, verify: Boolean(body.verify), context: String(body.context || "").slice(0, 4000) };
+      const tools = Array.isArray(body.tools) ? [...new Set(body.tools.map(String))].filter((name) => AVAILABLE_TOOLS.includes(name)) : runtime.tools;
+      const decisions = Number(body.decisions);
+      if (!Number.isInteger(decisions) || decisions < 2 || decisions > 12) return send(res, 400, { error: "Decision budget must be from 2 to 12." });
+      runtime = { permission: body.permission, verify: Boolean(body.verify), context: String(body.context || "").slice(0, 4000), tools, decisions };
       if (activeRun && ["running", "waiting"].includes(activeRun.state)) {
         activeRun.settings = { ...runtime };
-        emit(activeRun, { type: "update", title: "Runtime controls updated", detail: "The next model or tool decision uses the new settings.", tag: "LIVE UPDATE" });
+        emit(activeRun, { type: "update", title: "Harness hot-swapped", detail: `Next decision: ${tools.length} capabilities · ${body.permission === "approval" ? "approval gate on" : "open actions"} · ${decisions} decision budget.`, tag: "LIVE UPDATE" });
         if (activeRun.state === "waiting" && runtime.permission === "open" && activeRun.approvalResolver) activeRun.approvalResolver(true);
       }
       return send(res, 200, runtime);
     }
     if (req.method === "POST" && url.pathname === "/api/runs") {
-      if (!API_KEY) return send(res, 503, { error: "Model connection is not configured. Open README.md for setup." });
       if (activeRun && ["running", "waiting"].includes(activeRun.state)) return send(res, 409, { error: "A run is already active. Reset or finish it first." });
       const body = await readJson(req);
+      const mode = body.mode === "demo" ? "demo" : body.mode === "model" || body.mode === undefined ? "model" : "";
+      if (!mode) return send(res, 400, { error: "Run mode must be model or demo." });
+      if (mode === "model" && !API_KEY) return send(res, 503, { error: "Model connection is not configured. Try the local demo or open README.md for setup." });
       const task = String(body.task || "").trim();
       if (!task || task.length > 6000) return send(res, 400, { error: "Enter a task of 1 to 6,000 characters." });
-      const run = { id: randomUUID(), task, state: "starting", events: [], messages: [], settings: { ...runtime }, cancelled: false, approvalResolver: null, abortController: null };
+      const agentName = String(body.agent?.name || "Field Agent").trim().slice(0, 80) || "Field Agent";
+      const definition = String(body.agent?.definition || "Turn the task into a useful outcome. Be curious, concise, and clear about your reasoning.").trim().slice(0, 4000);
+      if (!definition) return send(res, 400, { error: "Add an agent definition before starting." });
+      const run = { id: randomUUID(), task, agent: { name: agentName, definition }, mode, state: "starting", events: [], messages: [], settings: { ...runtime }, cancelled: false, approvalResolver: null, abortController: null };
       activeRun = run;
-      void runAgent(run);
+      void (mode === "demo" ? runDemoAgent(run) : runAgent(run));
       return send(res, 202, { id: run.id });
     }
     const runRoute = url.pathname.match(/^\/api\/runs\/([\w-]+)(?:\/(approve|cancel))?$/);
@@ -226,7 +289,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === "POST" && runRoute?.[2] === "approve") {
       const run = activeRun?.id === runRoute[1] ? activeRun : null;
-      if (!run || run.state !== "waiting" || !run.approvalResolver) return send(res, 409, { error: "No booking is waiting for approval." });
+      if (!run || run.state !== "waiting" || !run.approvalResolver) return send(res, 409, { error: "No sandbox action is waiting for approval." });
       const body = await readJson(req);
       run.approvalResolver(body.approved !== false);
       return send(res, 200, { ok: true });

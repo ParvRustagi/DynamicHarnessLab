@@ -20,20 +20,28 @@
       <section class="hero" id="top">
         <div class="eyebrow"><span>AGENT SYSTEMS</span><span class="eyebrow-line"></span><span>LIVE HARNESS PLAYGROUND</span></div>
         <h1>Change the harness.<br /><em>Change what happens next.</em></h1>
-        <p class="hero-copy">Run a real model through a sandbox agent loop. Adjust runtime controls while it works and watch its next tool call respond.</p>
+        <p class="hero-copy">Build the agent you need, then hot-swap its harness mid-run. Change its reach, rules, or reality and watch the same model adapt its next move.</p>
       </section>
 
       <section class="workspace" aria-label="Live agent harness workbench">
         <section class="setup-panel panel" aria-labelledby="setup-heading">
           <div class="panel-heading"><div><span class="section-index">01 / SETUP</span><h2 id="setup-heading">Set up a run</h2></div><span class="panel-step">01</span></div>
-          <p class="panel-intro">Give the agent a task, then choose the conditions it will work under.</p>
-          <label class="task-label" for="task-input"><span class="micro-label">YOUR TASK</span><textarea id="task-input" rows="4">Find and book the best flight to Seattle for the design review. Keep it under $1,000.</textarea></label>
-          <div class="setup-divider"><span>RUNTIME CONDITIONS</span><span>Applied to the active run</span></div>
-          <label class="control-block" for="spend-cap"><span class="control-title">Purchase limit <strong id="cap-value">$1,000</strong></span><input id="spend-cap" type="range" min="300" max="1200" step="50" value="1000" /><span class="range-labels"><span>$300</span><span>$1,200</span></span></label>
-          <div class="control-block"><span class="control-title">External actions</span><div class="segmented" role="group" aria-label="External action policy"><button class="segment active" data-permission="open" aria-pressed="true">Open</button><button class="segment" data-permission="approval" aria-pressed="false">Ask first</button></div><span class="control-hint">Ask first pauses before a sandbox booking.</span></div>
-          <div class="control-block toggle-row"><span><span class="control-title">Verify after action</span><span class="control-hint">Check booking state before finishing.</span></span><button class="switch" id="verify-toggle" role="switch" aria-checked="true" aria-label="Verify after action"><span></span></button></div>
-          <div class="context-control"><label class="control-title" for="live-context">Live context update</label><textarea id="live-context" rows="3" placeholder="Add information while the agent is running…"></textarea><span class="control-hint">Applied to its next model call.</span></div>
-          <div class="setup-actions"><button class="apply-button" id="apply-update"><span>↻</span> Apply runtime update</button><p class="apply-caption" id="apply-caption">Changes are drafts until applied.</p><button id="run-button" class="run-button" disabled>Start agent <span>→</span></button></div>
+          <p class="panel-intro">Define the agent’s point of view and mission. Its harness stays editable while it works.</p>
+          <div class="preset-block"><span class="control-title">Start from a mission</span><div class="preset-list" role="group" aria-label="Mission presets"><button class="preset-button active" data-preset="product" aria-pressed="true">Product brief</button><button class="preset-button" data-preset="launch" aria-pressed="false">Launch plan</button><button class="preset-button" data-preset="support" aria-pressed="false">Support themes</button></div></div>
+          <label class="control-block" for="agent-name"><span class="control-title">Agent name</span><input class="text-input" id="agent-name" value="Signal Scout" maxlength="80" /></label>
+          <label class="task-label" for="agent-definition"><span class="micro-label">AGENT DEFINITION</span><textarea id="agent-definition" rows="3">You are a sharp product strategy agent. Find the signal in messy information, turn it into a practical brief, and explain tradeoffs plainly.</textarea></label>
+          <label class="task-label task-gap" for="task-input"><span class="micro-label">MISSION</span><textarea id="task-input" rows="3">Review onboarding feedback, create a focused product brief with the biggest opportunity and next steps, then share a short team update.</textarea></label>
+          <div class="setup-divider"><span>LIVE HARNESS</span><span>Hot-swap while running</span></div>
+          <div class="control-block"><span class="control-title">Agent capabilities</span><div class="capability-list" role="group" aria-label="Available agent capabilities">
+            <label class="capability"><input type="checkbox" value="search_workspace" checked /><span><b>⌕ Search workspace</b><small>Read sample notes</small></span></label>
+            <label class="capability"><input type="checkbox" value="create_artifact" checked /><span><b>▧ Create artifact</b><small>Write a sandbox brief</small></span></label>
+            <label class="capability"><input type="checkbox" value="send_update" checked /><span><b>↗ Send team update</b><small>Simulated activity feed</small></span></label>
+          </div><span class="control-hint">Remove or restore capabilities during a run. Changes reach the next decision.</span></div>
+          <div class="control-block"><span class="control-title">Action gate</span><div class="segmented" role="group" aria-label="Sandbox action policy"><button class="segment active" data-permission="open" aria-pressed="true">Let it act</button><button class="segment" data-permission="approval" aria-pressed="false">Ask me first</button></div><span class="control-hint">Controls sandbox artifacts and simulated team updates.</span></div>
+          <label class="control-block" for="decision-budget"><span class="control-title">Decision budget <strong id="budget-value">8 steps</strong></span><input id="decision-budget" type="range" min="2" max="12" step="1" value="8" /><span class="range-labels"><span>2</span><span>12</span></span></label>
+          <div class="control-block toggle-row"><span><span class="control-title">Verify actions</span><span class="control-hint">Check sandbox records after creation.</span></span><button class="switch" id="verify-toggle" role="switch" aria-checked="true" aria-label="Verify actions"><span></span></button></div>
+          <div class="context-control"><label class="control-title" for="live-context">Inject live context</label><textarea id="live-context" rows="2" placeholder="New signal, changed priority, or constraint…"></textarea><span class="control-hint">Overrides earlier context on the next model call.</span></div>
+          <div class="setup-actions"><button class="apply-button" id="apply-update"><span>↻</span> Apply runtime update</button><p class="apply-caption" id="apply-caption">Changes are drafts until applied.</p><div class="run-actions"><button id="run-button" class="run-button" disabled>Start live agent <span>→</span></button><button id="demo-button" class="demo-button">Try local demo <span>↗</span></button></div><p class="demo-caption">Demo runs locally without a model key.</p></div>
         </section>
 
         <section class="run-panel panel" aria-labelledby="monitor-heading">
@@ -42,18 +50,19 @@
           <div class="run-state"><div><span class="micro-label">EXECUTION TRACE</span><span id="run-status" class="status-pill"><i></i> READY</span></div><span class="trace-count" id="trace-count">AWAITING RUN</span></div>
           <div id="trace" class="trace" aria-live="polite"><div class="trace-empty"><span class="empty-symbol">◌</span><span>Start a run to see real model and tool events.</span></div></div>
           <div class="runtime-change hidden" id="runtime-change"><span class="change-icon">↻</span><div><b>Runtime update applied</b><span>The next model or tool decision sees the new setup.</span></div><span class="change-time">LIVE</span></div>
-          <div class="approval-row hidden" id="approval-row"><span>A booking is waiting for your approval.</span><div><button id="deny-button" class="deny-button">Deny</button><button id="approve-button">Approve sandbox booking</button></div></div>
-          <div class="run-footer"><span><i class="tiny-dot"></i> LOCAL TOOL SANDBOX · NO REAL BOOKINGS</span><button id="reset-button">Reset session ↺</button></div>
+          <div class="approval-row hidden" id="approval-row"><span>A sandbox action is waiting for your approval.</span><div><button id="deny-button" class="deny-button">Hold action</button><button id="approve-button">Allow sandbox action</button></div></div>
+          <section class="records-panel" aria-labelledby="records-heading"><div class="records-heading"><div><span class="section-index">SANDBOX OUTPUTS</span><h3 id="records-heading">Created records <span id="record-count">0</span></h3></div><button id="export-records" class="export-button" disabled>Export JSON ↓</button></div><div id="records-list" class="records-list"><p class="records-empty">Artifacts and simulated updates will appear here.</p></div></section>
+          <div class="run-footer"><span><i class="tiny-dot"></i> LOCAL TOOL SANDBOX · NO EXTERNAL ACTIONS</span><button id="reset-button">Reset session ↺</button></div>
         </section>
       </section>
 
       <section class="insight-panel" aria-label="Harness concepts">
-        <div class="insight-heading"><span class="section-index">A QUICK FIELD GUIDE</span><p>What to notice as the run unfolds</p></div>
-        <div class="insight-card concept-card"><span class="section-index">THE IDEA</span><div class="orbit"><span class="orbit-core">MODEL</span><i class="orbit-dot dot-a"></i><i class="orbit-dot dot-b"></i><i class="orbit-dot dot-c"></i></div><div class="concept-copy"><h2>The harness is the environment.</h2><p>It governs what the agent sees, what it can do, and how the system responds to its actions.</p><div class="concept-tags"><span>TOOLS</span><span>POLICY</span><span>CONTEXT</span><span>CHECKS</span></div></div></div>
-        <div class="insight-card takeaway-card"><span class="section-index">LOOK FOR THIS</span><p id="takeaway">The model stays the same. Runtime conditions shape the path it takes.</p><div class="takeaway-rule"></div><span class="takeaway-foot">BEHAVIOR = MODEL × RUNTIME</span></div>
+        <div class="insight-heading"><span class="section-index">THE EXPERIMENT</span><p>Same agent. New reality.</p></div>
+        <div class="insight-card concept-card"><span class="section-index">THE IDEA</span><div class="orbit"><span class="orbit-core">AGENT</span><i class="orbit-dot dot-a"></i><i class="orbit-dot dot-b"></i><i class="orbit-dot dot-c"></i></div><div class="concept-copy"><h2>The harness is a live instrument.</h2><p>Shape an agent, then change what it knows, can do, and must prove while its task is still in motion.</p><div class="concept-tags"><span>IDENTITY</span><span>TOOLS</span><span>POLICY</span><span>CONTEXT</span></div></div></div>
+        <div class="insight-card takeaway-card"><span class="section-index">LOOK FOR THIS</span><p id="takeaway">Change a capability mid-run and watch the agent re-plan around its new reality.</p><div class="takeaway-rule"></div><span class="takeaway-foot">BEHAVIOR = AGENT × LIVE HARNESS</span></div>
         <a class="source-link" href="https://cloud.google.com/discover/agent-harness" target="_blank" rel="noreferrer">What is an agent harness? <span>↗</span></a>
       </section>
-      <footer class="page-footer"><span>FIELDNOTES / AGENT SYSTEMS</span><span>Models use sandbox tools provided by this app.</span><span>01 — 01</span></footer>
+      <footer class="page-footer"><span>FIELDNOTES / AGENT SYSTEMS</span><span>All actions stay in the local sandbox.</span><span>01 — 01</span></footer>
     </main>
     <script src="app.js"></script>
   </body>
