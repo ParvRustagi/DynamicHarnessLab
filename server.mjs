@@ -186,7 +186,7 @@ async function runDemoAgent(run) {
     let created = [];
     for (const step of plan) {
       if (run.cancelled) break;
-      if (completed > 0) await new Promise((resolve) => setTimeout(resolve, 1400));
+      if (completed > 0) await new Promise((resolve) => setTimeout(resolve, 2200));
       if (run.cancelled) break;
       if (completed >= run.settings.decisions) {
         emit(run, { type: "blocked", title: "Demo decision budget reached", detail: `The local demo stopped at its ${run.settings.decisions}-decision budget.`, tag: "BUDGET" });

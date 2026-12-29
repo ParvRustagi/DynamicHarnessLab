@@ -11,6 +11,9 @@ let runId = null;
 let pollTimer = null;
 let eventCount = 0;
 let modelConnected = false;
+let runActive = false;
+let baselineSettings = null;
+let currentRunSettings = null;
 let recordCache = [];
 const presets = {
   product: {
@@ -113,11 +116,83 @@ async function refreshRecords() {
   catch { /* Keep the last visible sandbox snapshot if the request is temporarily unavailable. */ }
 }
 
+const capabilityLabels = {
+  search_workspace: "search workspace notes",
+  create_artifact: "create a sandbox artifact",
+  send_update: "create a simulated team update",
+};
+
+function behaviorSummary(settings) {
+  const capabilities = settings.tools.map((tool) => capabilityLabels[tool] || tool);
+  const access = capabilities.length ? capabilities.join(", ") : "no tools";
+  const actionRule = settings.permission === "approval" ? "pauses for approval before sandbox actions" : "can take sandbox actions without an approval pause";
+  const verification = settings.verify ? "checks created records" : "skips post-action checks";
+  const context = settings.context ? "Live context is included in its next decision" : "No live context is added";
+  return `Can ${access}; ${actionRule}; ${verification}; up to ${settings.decisions} decisions. ${context}.`;
+}
+
+function majorBehaviorChanges(before, after) {
+  if (!before || !after) return [];
+  const changes = [];
+  const removed = before.tools.filter((tool) => !after.tools.includes(tool));
+  const added = after.tools.filter((tool) => !before.tools.includes(tool));
+  for (const tool of removed) {
+    const effects = {
+      search_workspace: "The agent loses access to sample workspace evidence and must reason from its mission and remaining inputs.",
+      create_artifact: "The agent can no longer create a structured sandbox deliverable.",
+      send_update: "The agent can no longer create a simulated team update.",
+    };
+    changes.push(`Capability removed: ${effects[tool] || `The agent can no longer use ${tool}.`}`);
+  }
+  for (const tool of added) changes.push(`Capability added: the agent can now ${capabilityLabels[tool] || tool}.`);
+  if (before.permission !== after.permission) {
+    changes.push(after.permission === "approval"
+      ? "Action gate enabled: sandbox actions now pause for human approval."
+      : "Action gate opened: sandbox actions can proceed without an approval pause.");
+  }
+  if (before.verify !== after.verify) {
+    changes.push(after.verify
+      ? "Verification enabled: the harness checks each created sandbox record."
+      : "Verification disabled: the agent no longer gets a post-action record check.");
+  }
+  if (Math.abs(before.decisions - after.decisions) >= 2) {
+    changes.push(after.decisions > before.decisions
+      ? `Decision budget increased by ${after.decisions - before.decisions}: the agent has more room to use tools and re-plan.`
+      : `Decision budget reduced by ${before.decisions - after.decisions}: the agent has fewer chances to use tools and re-plan.`);
+  }
+  if (before.context !== after.context) {
+    changes.push(after.context
+      ? "Live context changed: the latest priorities or constraints guide the next decision."
+      : "Live context cleared: the next decision uses the agent definition, mission, and harness settings.");
+  }
+  return changes;
+}
+
+function renderBehaviorVersions() {
+  if (!baselineSettings) return;
+  $("#behavior-versions").classList.remove("hidden");
+  $("#version-one-summary").textContent = behaviorSummary(baselineSettings);
+  const changes = majorBehaviorChanges(baselineSettings, currentRunSettings);
+  $("#version-two-summary").textContent = changes.length
+    ? behaviorSummary(currentRunSettings)
+    : "No major behavior change recorded yet. The starting harness remains in effect.";
+  const impact = $("#behavior-impact");
+  const list = $("#behavior-change-list");
+  list.replaceChildren();
+  impact.classList.toggle("hidden", changes.length === 0);
+  for (const change of changes) {
+    const item = document.createElement("li");
+    item.textContent = change;
+    list.append(item);
+  }
+}
+
 function appendEvent(event) {
   if (event.type === "status") {
     status.className = `status-pill ${event.state === "running" ? "running" : event.state === "done" ? "done" : ""}`;
     status.innerHTML = `<i></i> ${event.label.toUpperCase()}`;
     if (["done", "paused", "error", "cancelled"].includes(event.state)) {
+      runActive = false;
       runButton.disabled = !modelConnected;
       demoButton.disabled = false;
       runButton.innerHTML = event.state === "done" ? "Run again <span>↻</span>" : event.state === "cancelled" ? "Start another <span>→</span>" : "Retry session <span>→</span>";
@@ -158,13 +233,18 @@ async function pollRun() {
     runButton.disabled = !modelConnected;
     demoButton.disabled = false;
     approvalRow.classList.add("hidden");
+    runActive = false;
   }
 }
 
 $("#apply-update").addEventListener("click", async () => {
   try {
     const settings = draftSettings();
-    await api("/api/runtime", { method: "POST", body: JSON.stringify(settings) });
+    const appliedSettings = await api("/api/runtime", { method: "POST", body: JSON.stringify(settings) });
+    if (runActive) {
+      currentRunSettings = appliedSettings;
+      renderBehaviorVersions();
+    }
     if (settings.permission === "open") approvalRow.classList.add("hidden");
     $("#apply-caption").textContent = "Runtime update applied.";
     runtimeChange.classList.remove("hidden");
@@ -182,6 +262,11 @@ async function startRun(mode) {
   trace.replaceChildren();
   eventCount = 0;
   $("#trace-count").textContent = "AWAITING RUN";
+  runActive = false;
+  baselineSettings = null;
+  currentRunSettings = null;
+  $("#behavior-versions").classList.add("hidden");
+  $("#behavior-impact").classList.add("hidden");
   approvalRow.classList.add("hidden");
   runtimeChange.classList.add("hidden");
   runButton.disabled = true;
@@ -189,9 +274,13 @@ async function startRun(mode) {
   status.className = "status-pill running";
   status.innerHTML = `<i></i> ${mode === "demo" ? "STARTING DEMO" : "STARTING"}`;
   try {
-    await api("/api/runtime", { method: "POST", body: JSON.stringify(draftSettings()) });
+    const settings = await api("/api/runtime", { method: "POST", body: JSON.stringify(draftSettings()) });
     const started = await api("/api/runs", { method: "POST", body: JSON.stringify({ task, agent, mode }) });
     runId = started.id;
+    baselineSettings = settings;
+    currentRunSettings = settings;
+    runActive = true;
+    renderBehaviorVersions();
     pollRun();
   } catch (error) {
     appendEvent({ type: "error", title: "Could not start agent", detail: error.message });
@@ -199,6 +288,7 @@ async function startRun(mode) {
     status.innerHTML = "<i></i> ERROR";
     runButton.disabled = !modelConnected;
     demoButton.disabled = false;
+    runActive = false;
   }
 }
 
@@ -255,6 +345,9 @@ $("#reset-button").addEventListener("click", async () => {
   if (runId) await api(`/api/runs/${runId}/cancel`, { method: "POST", body: "{}" }).catch(() => {});
   if (pollTimer) window.clearTimeout(pollTimer);
   runId = null;
+  runActive = false;
+  baselineSettings = null;
+  currentRunSettings = null;
   eventCount = 0;
   $("#trace-count").textContent = "AWAITING RUN";
   trace.replaceChildren();
@@ -267,6 +360,8 @@ $("#reset-button").addEventListener("click", async () => {
   runButton.disabled = !modelConnected;
   demoButton.disabled = false;
   approvalRow.classList.add("hidden");
+  $("#behavior-versions").classList.add("hidden");
+  $("#behavior-impact").classList.add("hidden");
   runtimeChange.classList.add("hidden");
   $("#takeaway").textContent = "Change a capability mid-run and watch the agent re-plan around its new reality.";
   checkConnection();

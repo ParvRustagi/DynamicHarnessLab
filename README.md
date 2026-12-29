@@ -18,7 +18,7 @@ The app runs on Node.js 20 or newer and has no package install step. The API key
 - Choose its current capabilities: search sample workspace notes, create a sandbox artifact, and create a simulated team update.
 - Start the run and edit the harness while the model is working.
 
-The local demo uses a deterministic scripted run and the same sandbox tools, approval gate, verification, decision budget, and capability controls. It does not call a model endpoint. A live agent run requires a configured model endpoint.
+The local demo uses a deterministic scripted run and the same sandbox tools, approval gate, verification, decision budget, and capability controls. It pauses between decisions so you can change the harness while it runs. It does not call a model endpoint. A live agent run requires a configured model endpoint.
 
 ## What changes live
 
@@ -27,8 +27,9 @@ The local demo uses a deterministic scripted run and the same sandbox tools, app
 - **Decision budget:** change how many model decisions the run can make.
 - **Verification:** check each created sandbox record after the action.
 - **Live context:** inject new facts, priorities, or constraints into the next model call. The latest update takes priority over earlier context.
+- **Behavior versions:** compare the agent’s starting behavior with its current behavior after a major harness change. The comparison explains how capability, approval, verification, decision budget, and context changes affect the agent.
 
-The execution trace shows decisions, tool calls, harness updates, approval gates, and verification results as they happen. Created artifacts and simulated team updates appear under **Sandbox outputs** and can be exported as JSON.
+The execution trace shows decisions, tool calls, harness updates, approval gates, and verification results as they happen. The behavior comparison keeps the starting setup as **Version 1** and describes the latest materially changed behavior as **Version 2**. Small decision budget adjustments are omitted. Created artifacts and simulated team updates appear under **Sandbox outputs** and can be exported as JSON.
 
 ## Sandbox boundary
 

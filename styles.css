@@ -141,6 +141,18 @@ input[type=range] { width: 100%; accent-color: var(--green); height: 4px; margin
 .approval-row button { border: 0; border-radius: 4px; background: var(--green); color: #fff; padding: 7px 9px; font: 600 9px var(--sans); cursor: pointer; }
 .approval-row .deny-button { background: #e3ded2; color: #655d4d; }
 .approval-row .deny-button:hover { background: #d5ccba; }
+.behavior-versions { border-top: 1px solid var(--line); padding: 13px 0 12px; }
+.behavior-versions.hidden, .behavior-impact.hidden { display: none; }
+.behavior-versions-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.behavior-versions-heading h3 { margin: 4px 0 0; font: 600 12px var(--display); }
+.major-only, .version-label, .behavior-impact>span { color: #8d978f; font: 7px var(--mono); letter-spacing: .045em; }
+.behavior-versions-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 9px; }
+.behavior-version { border: 1px solid #e5e8e1; border-radius: 5px; background: #fff; padding: 9px 10px; min-width: 0; }
+.behavior-version.version-two { background: #f1f5ef; border-color: #dfe8dc; }
+.behavior-version p { margin: 6px 0 0; color: #59665d; font-size: 9px; line-height: 1.45; overflow-wrap: anywhere; }
+.behavior-impact { border-top: 1px solid #e8eae5; margin-top: 9px; padding-top: 8px; }
+.behavior-impact ul { margin: 5px 0 0; padding-left: 15px; color: #657168; font-size: 8px; line-height: 1.45; }
+.behavior-impact li + li { margin-top: 3px; }
 .run-footer { border-top: 1px solid var(--line); min-height: 39px; display: flex; align-items: center; justify-content: space-between; gap: 10px; color: #a0a6a0; font: 8px var(--mono); letter-spacing: .025em; }
 .run-footer .tiny-dot { width: 5px; height: 5px; margin-right: 4px; }
 .run-footer button { background: none; border: 0; color: #758078; font: 9px var(--sans); cursor: pointer; white-space: nowrap; }
@@ -240,6 +252,7 @@ input[type=range] { width: 100%; accent-color: var(--green); height: 4px; margin
   .approval-row { align-items: flex-start; flex-direction: column; }
   .approval-row>div { width: 100%; }
   .approval-row button { flex: 1; }
+  .behavior-versions-grid { grid-template-columns: 1fr; }
   .insight-panel { grid-template-columns: 1fr; }
   .insight-heading { grid-column: 1; }
   .concept-card { align-items: center; }
