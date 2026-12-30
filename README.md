@@ -31,6 +31,17 @@ The local demo uses a deterministic scripted run and the same sandbox tools, app
 
 The execution trace shows decisions, tool calls, harness updates, approval gates, and verification results as they happen. The behavior comparison keeps the starting setup as **Version 1** and describes the latest materially changed behavior as **Version 2**. Small decision budget adjustments are omitted. Created artifacts and simulated team updates appear under **Sandbox outputs** and can be exported as JSON.
 
+### Read behavior versions
+
+Version 1 is captured when a run starts. Version 2 summarizes the current behavior after major harness changes. The comparison calls out capability changes, action approval, verification, changed live context, and decision budget changes of two or more steps. A one-step budget adjustment is left out.
+
+For example:
+
+- **Version 1:** Can search workspace notes, create a sandbox brief, and create a simulated team update. Actions proceed without approval and records are verified.
+- **Version 2:** The team update capability is removed and sandbox actions require approval. The agent can still create a verified brief, but it must pause for approval and cannot post the update.
+
+The Version 2 summary reflects the latest harness applied during that run. Its impact notes explain how the major changes affect the agent’s available actions and next decisions.
+
 ## Sandbox boundary
 
 Workspace search uses three built-in sample notes. Artifact creation and team updates only write to in-memory local sandbox records. They do not contact external services or send messages. Records disappear when the server restarts. The server binds to `127.0.0.1`; this is an educational local product without accounts, durable storage, or production authentication.
